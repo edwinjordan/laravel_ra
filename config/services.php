@@ -45,15 +45,20 @@ return [
     'zitadel' => [
         'client_id' => env('ZITADEL_CLIENT_ID'),
         'client_secret' => env('ZITADEL_CLIENT_SECRET'),
-        'redirect' => env('ZITADEL_REDIRECT_URI'),
-        'base_uri' => 'https://dev-apps-dwjvvp.us1.zitadel.cloud',
-         'scopes' => ['openid', 'profile', 'email'],
+        'redirect' => env('ZITADEL_REDIRECT_URI', env('APP_URL') . '/auth/zitadel/callback'),
+        'base_url' => env('ZITADEL_ISSUER', 'https://dev-apps-dwjvvp.us1.zitadel.cloud'),
+        'scopes' => ['openid', 'profile', 'email'],
+        'name' => 'Zitadel',
+        'protocol' => 'oidc',
     ],
 
     'google' => [
         'client_id' => env('GOOGLE_CLIENT_ID'),
         'client_secret' => env('GOOGLE_CLIENT_SECRET'),
         'redirect' => env('GOOGLE_REDIRECT_URI', env('APP_URL') . '/auth/google/callback'),
+        'scopes' => ['openid', 'profile', 'email'],
+        'name' => 'Google',
+        'protocol' => 'oauth2',
     ],
 
 ];

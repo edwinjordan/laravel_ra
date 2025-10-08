@@ -14,12 +14,12 @@ Route::get('/login', function () {
 
 // OAuth redirect routes using Controller
 Route::get('/auth/{provider}', [OAuthController::class, 'redirect'])
-    ->where('provider', 'google|zitadel')
+    ->where('provider', '[a-zA-Z0-9-_]+')
     ->name('auth.redirect');
 
-// OAuth callback routes using Controller  
-Route::get('/auth/{provider}/callback', [OAuthController::class, 'callback'])
-    ->where('provider', 'google|zitadel')
+// Authentication callback (supports all protocols)
+Route::match(['GET', 'POST'], '/auth/{provider}/callback', [OAuthController::class, 'callback'])
+    ->where('provider', '[a-zA-Z0-9-_]+')
     ->name('auth.callback');
 
 // Unified callback route (backward compatibility)
@@ -30,26 +30,41 @@ Route::get('/callback', function () {
     return app(OAuthController::class)->callback($provider);
 })->name('callback');
 
-// Dashboard with multi-provider support
+// Dashboard with new Authentication system support
 Route::get('/dashboard', function () {
-    $authManager = app(AuthProviderManager::class);
-    
-    if (!$authManager->hasAnyValidSession()) {
-        \Log::warning('No valid session found, redirecting to login');
+    // Check if user is authenticated using Laravel's built-in auth
+    if (!auth()->check()) {
+        \Log::warning('User not authenticated, redirecting to login');
         return redirect()->route('login')
             ->with('error', 'Session habis. Silakan login kembali.');
     }
 
-    $currentProvider = $authManager->getCurrentProvider();
-    $sessionUser = $authManager->getCurrentSessionUser();
+    // Get session data from the new authentication system
+    $authProvider = session('auth_provider', 'unknown');
+    $authProtocol = session('auth_protocol', 'unknown');
+    $userData = session('user_data', []);
+    $accessToken = session('access_token');
+    $expiresAt = session('token_expires_at');
+    
+    // Check if token is expired
+    $isTokenExpired = $expiresAt && $expiresAt <= time();
+    
+    if ($isTokenExpired) {
+        \Log::warning('Token expired, redirecting to login');
+        return redirect()->route('login')
+            ->with('error', 'Token telah kedaluwarsa. Silakan login kembali.');
+    }
     
     return view('dashboard', [
         'sessionData' => [
             'is_valid' => true,
-            'user_data' => $sessionUser,
-            'provider' => $currentProvider ? $currentProvider->getProviderName() : 'unknown'
+            'user_data' => $userData,
+            'provider' => $authProvider,
+            'protocol' => $authProtocol,
+            'token_expires_at' => $expiresAt,
+            'is_token_expired' => $isTokenExpired
         ],
-        'provider' => $currentProvider ? $currentProvider->getProviderName() : 'unknown',
+        'provider' => $authProvider,
         'sessionId' => session()->getId(),
         'sessionKeys' => array_keys(session()->all())
     ]);
@@ -68,43 +83,55 @@ Route::post('/logout_app', [OAuthController::class, 'logout'])->name('logout_app
 Route::get('/clear-all-sessions', [OAuthController::class, 'clearAllSessions'])
     ->name('clear.all.sessions');
 
-// Debug current session with multi-provider support
+// Debug current session with new Authentication system
 Route::get('/debug-session-provider', function () {
-    $authManager = app(AuthProviderManager::class);
-    
     return response()->json([
-        'multi_provider_status' => [
-            'has_any_valid_session' => $authManager->hasAnyValidSession(),
-            'current_provider' => $authManager->getCurrentProvider()?->getProviderName(),
-            'is_token_expired' => $authManager->isCurrentTokenExpired(),
-            'available_providers' => $authManager->getAvailableProviders(),
+        'new_auth_system' => [
+            'laravel_auth_check' => auth()->check(),
+            'laravel_user_id' => auth()->id(),
+            'auth_provider' => session('auth_provider'),
+            'auth_protocol' => session('auth_protocol'),
+            'access_token_exists' => session('access_token') ? 'yes' : 'no',
+            'refresh_token_exists' => session('refresh_token') ? 'yes' : 'no',
+            'token_expires_at' => session('token_expires_at'),
+            'is_token_expired' => session('token_expires_at') ? (session('token_expires_at') <= time()) : null,
         ],
-        'session_user' => $authManager->getCurrentSessionUser(),
-        'logout_url' => $authManager->getCurrentLogoutUrl(),
+        'session_user_data' => session('user_data'),
         'full_session' => session()->all(),
         'session_id' => session()->getId()
     ], 200, [], JSON_PRETTY_PRINT);
 })->name('debug.session.provider');
 
-// Test provider instances
+// Test new Authentication system providers
 Route::get('/test-providers', function () {
-    $authManager = app(AuthProviderManager::class);
+    $authManager = app(\App\Contracts\Authentication\AuthenticationManagerInterface::class);
     
     $results = [];
-    foreach ($authManager->getAvailableProviders() as $providerName) {
-        $provider = $authManager->getProvider($providerName);
-        $results[$providerName] = [
-            'name' => $provider->getProviderName(),
-            'has_valid_session' => $provider->hasValidSession(),
-            'is_token_expired' => $provider->isTokenExpired(),
-            'session_user' => $provider->getSessionUser(),
-            'logout_url' => $provider->getLogoutUrl(),
-        ];
+    $providerNames = ['zitadel', 'google'];
+    
+    foreach ($providerNames as $providerName) {
+        try {
+            $provider = $authManager->getProvider($providerName);
+            $config = $authManager->getProviderConfiguration($providerName);
+            
+            $results[$providerName] = [
+                'provider_class' => get_class($provider),
+                'is_configured' => $config['configured'] ?? false,
+                'protocol' => $config['protocol'] ?? 'unknown',
+                'configuration_keys' => array_keys($config),
+            ];
+        } catch (\Exception $e) {
+            $results[$providerName] = [
+                'error' => $e->getMessage(),
+                'is_configured' => false
+            ];
+        }
     }
     
     return response()->json([
         'provider_tests' => $results,
-        'current_provider' => session('login_provider'),
+        'current_auth_provider' => session('auth_provider'),
+        'current_auth_protocol' => session('auth_protocol'),
         'session_keys' => array_keys(session()->all())
     ], 200, [], JSON_PRETTY_PRINT);
 })->name('test.providers');

@@ -29,8 +29,10 @@
                             <i class="fas fa-user text-indigo-600"></i>
                         </div>
                         <span class="text-sm font-medium text-gray-700">
-                            @if(isset($sessionData['name']))
-                                {{ $sessionData['name'] }}
+                            @if(isset($sessionData['user_data']['name']))
+                                {{ $sessionData['user_data']['name'] }}
+                            @elseif(isset($sessionData['user_data']['email']))
+                                {{ $sessionData['user_data']['email'] }}
                             @else
                                 User
                             @endif
@@ -108,31 +110,40 @@
                         <div class="bg-blue-50 p-4 rounded-lg">
                             <h3 class="font-medium text-blue-900 mb-3">
                                 Data User 
-                                @if(\App\Services\ZitadelSession::isGoogleLogin())
-                                    (via Google OAuth)
+                                @if($provider === 'google')
+                                    (via Google OAuth2)
+                                @elseif($provider === 'zitadel')
+                                    (via Zitadel OIDC)
                                 @else
-                                    (via Zitadel OAuth)
+                                    (via {{ ucfirst($provider) }})
                                 @endif
                             </h3>
                           
                             <div class="space-y-2 text-sm">
-                                @if($sessionData['user_data']['name'])
+                                @if(isset($sessionData['user_data']['name']) && $sessionData['user_data']['name'])
                                     <div><strong>Name:</strong> {{ $sessionData['user_data']['name'] }}</div>
                                 @endif
-                                @if($sessionData['user_data']['email'])
+                                @if(isset($sessionData['user_data']['email']) && $sessionData['user_data']['email'])
                                     <div><strong>Email:</strong> {{ $sessionData['user_data']['email'] }}</div>
                                 @endif
     
-                                @if($sessionData['user_data'] && isset($sessionData['user_data']['id']))
+                                @if(isset($sessionData['user_data']['id']) && $sessionData['user_data']['id'])
                                     <div><strong>User ID:</strong> {{ $sessionData['user_data']['id'] }}</div>
                                 @endif
+                                
                                 <div><strong>Login Provider:</strong> 
-                                    @if(\App\Services\ZitadelSession::isGoogleLogin())
-                                        <span class="text-red-600 font-medium">Google OAuth</span>
+                                    @if($provider === 'google')
+                                        <span class="text-red-600 font-medium">Google OAuth2</span>
+                                    @elseif($provider === 'zitadel')
+                                        <span class="text-indigo-600 font-medium">Zitadel OIDC</span>
                                     @else
-                                        <span class="text-indigo-600 font-medium">Zitadel OAuth</span>
+                                        <span class="text-blue-600 font-medium">{{ ucfirst($provider) }}</span>
                                     @endif
                                 </div>
+                                
+                                @if(isset($sessionData['protocol']))
+                                    <div><strong>Protocol:</strong> {{ strtoupper($sessionData['protocol']) }}</div>
+                                @endif
                             </div>
                         </div>
 
@@ -144,14 +155,25 @@
                                     <span class="text-green-700">{{ $sessionData['is_valid'] ? '✓ Valid' : '✗ Invalid' }}</span>
                                 </div>
                                 <div><strong>Access Token:</strong> 
-                                    <span class="text-green-700"></span>
+                                    <span class="text-green-700">{{ session('access_token') ? '✓ Present' : '✗ Missing' }}</span>
                                 </div>
                                 <div><strong>Refresh Token:</strong> 
-                                    <span class="text-green-700"></span>
+                                    <span class="text-green-700">{{ session('refresh_token') ? '✓ Present' : '✗ Missing' }}</span>
                                 </div>
                                 <div><strong>Token Status:</strong> 
-                                   
+                                    @if(isset($sessionData['is_token_expired']))
+                                        <span class="{{ $sessionData['is_token_expired'] ? 'text-red-700' : 'text-green-700' }}">
+                                            {{ $sessionData['is_token_expired'] ? '⚠ Expired' : '✓ Valid' }}
+                                        </span>
+                                    @else
+                                        <span class="text-gray-700">Unknown</span>
+                                    @endif
                                 </div>
+                                @if(isset($sessionData['token_expires_at']))
+                                    <div><strong>Expires At:</strong> 
+                                        <span class="text-gray-600">{{ date('Y-m-d H:i:s', $sessionData['token_expires_at']) }}</span>
+                                    </div>
+                                @endif
                             </div>
                         </div>
 
